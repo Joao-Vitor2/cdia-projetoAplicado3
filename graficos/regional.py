@@ -48,6 +48,7 @@ def _barras_divergentes(
     titulo_eixo: str,
     tooltips: list[alt.Tooltip],
     altura_linha: int,
+    coluna_selecao: str,
     limite_rotulo: int = 400,
 ) -> alt.LayerChart:
     """Barras horizontais em torno da nota do usuário (zero), com rótulo na cor da barra.
@@ -71,9 +72,12 @@ def _barras_divergentes(
         ),
     )
 
-    barras = base.mark_bar(size=15, cornerRadiusEnd=3).encode(
-        color=alt.Color('COR:N', scale=None, legend=None),
-        tooltip=tooltips,
+    # clicar numa barra seleciona a UF/município (o app lê a seleção "sel" para listar universidades)
+    selecao = alt.selection_point(fields=[coluna_selecao], name='sel')
+    barras = (
+        base.mark_bar(size=15, cornerRadiusEnd=3)
+        .encode(color=alt.Color('COR:N', scale=None, legend=None), tooltip=tooltips)
+        .add_params(selecao)
     )
 
     # contorno claro marcando a UF/município do usuário (a cor sozinha não basta)
@@ -165,6 +169,7 @@ def grafico_ufs(
             alt.Tooltip('CANDIDATOS_TEXTO:N', title='Candidatos'),
         ],
         altura_linha=ALTURA_LINHA_UF,
+        coluna_selecao='NO_UF',
     )
 
 
@@ -218,5 +223,6 @@ def grafico_municipios(
             alt.Tooltip('CANDIDATOS_TEXTO:N', title='Candidatos'),
         ],
         altura_linha=ALTURA_LINHA_MUNICIPIO,
+        coluna_selecao='MUNICIPIO',
         limite_rotulo=260,
     )

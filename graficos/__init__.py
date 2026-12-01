@@ -4,6 +4,6 @@ Cada módulo tem o desenho de um gráfico (Altair/Streamlit) e, quando faz senti
 uma frase que explica o resultado. O cálculo mora em tabela.py; aqui só se desenha.
 """
 
-from graficos import percentil
+from graficos import distribuicao, percentil, regional
 
-__all__ = ['percentil']
+__all__ = ['distribuicao', 'percentil', 'regional']

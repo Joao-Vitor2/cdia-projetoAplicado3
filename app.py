@@ -7,6 +7,8 @@ o desenho dos gráficos em graficos/ e as frases em textos.py.
 import html
 import math
 import sys
+from functools import cache
+from pathlib import Path
 
 import polars as pl
 import streamlit as st
@@ -16,6 +18,22 @@ import main
 import textos
 from graficos import areas, distribuicao, regional
 from graficos.paleta import COR_CONTEXTO, COR_LOCALIZACAO, COR_REFERENCIA, COR_USUARIO
+
+UF_SIGLAS = {
+    'Acre': 'AC', 'Alagoas': 'AL', 'Amapá': 'AP', 'Amazonas': 'AM', 'Bahia': 'BA',
+    'Ceará': 'CE', 'Distrito Federal': 'DF', 'Espírito Santo': 'ES', 'Goiás': 'GO',
+    'Maranhão': 'MA', 'Mato Grosso': 'MT', 'Mato Grosso do Sul': 'MS', 'Minas Gerais': 'MG',
+    'Pará': 'PA', 'Paraíba': 'PB', 'Paraná': 'PR', 'Pernambuco': 'PE', 'Piauí': 'PI',
+    'Rio de Janeiro': 'RJ', 'Rio Grande do Norte': 'RN', 'Rio Grande do Sul': 'RS',
+    'Rondônia': 'RO', 'Roraima': 'RR', 'Santa Catarina': 'SC', 'São Paulo': 'SP',
+    'Sergipe': 'SE', 'Tocantins': 'TO',
+}
+
+
+@cache
+def _universidades_federais() -> pl.DataFrame:
+    csv = Path(__file__).parent / 'universidades_federais_brasil.csv'
+    return pl.read_csv(csv)
 
 # permite rodar com "python app.py" (ex.: botão Run do VSCode), relançando via "streamlit run"
 if __name__ == '__main__' and not st.runtime.exists():
@@ -716,6 +734,42 @@ def bloco_metas(resultado: dict):
         )
 
 
+def _mostrar_universidades_uf(evento):
+    pontos = evento.selection.get('sel', []) if evento else []
+    if not pontos:
+        st.caption('Clique em uma UF para ver as universidades federais dela.')
+        return
+    nome_uf = pontos[0].get('NO_UF', '')
+    sigla = UF_SIGLAS.get(nome_uf)
+    if not sigla:
+        return
+    df = _universidades_federais().filter(pl.col('UF') == sigla)
+    if df.is_empty():
+        st.info(f'Nenhuma universidade federal encontrada em {nome_uf}.')
+    else:
+        st.markdown(f'**Universidades federais em {nome_uf} ({sigla}):**')
+        st.dataframe(
+            df.select('Nome', 'Sigla', 'Municipio').rename({'Municipio': 'Município'}),
+            hide_index=True,
+        )
+
+
+def _mostrar_universidades_municipio(evento):
+    pontos = evento.selection.get('sel', []) if evento else []
+    if not pontos:
+        st.caption('Clique em um município para ver as universidades federais dele.')
+        return
+    nome_municipio = pontos[0].get('MUNICIPIO', '')
+    if not nome_municipio:
+        return
+    df = _universidades_federais().filter(pl.col('Municipio') == nome_municipio)
+    if df.is_empty():
+        st.info(f'Nenhuma universidade federal encontrada em {nome_municipio}.')
+    else:
+        st.markdown(f'**Universidades federais em {nome_municipio}:**')
+        st.dataframe(df.select('Nome', 'Sigla', 'UF'), hide_index=True)
+
+
 def bloco_regional(resultado: dict):
     """4. Comparação regional: UFs contra o Brasil e municípios da UF do usuário."""
     cabecalho_secao(
@@ -749,10 +803,13 @@ def bloco_regional(resultado: dict):
         key='abas_regiao',
     )
     with aba_estados:
-        st.altair_chart(
+        evento_uf = st.altair_chart(
             regional.grafico_ufs(df_ufs, area, resultado['uf'], resultado['posicao']['nota_usuario']),
             width='stretch',
+            on_select='rerun',
+            key='grafico_uf',
         )
+        _mostrar_universidades_uf(evento_uf)
     with aba_municipios:
         grafico = regional.grafico_municipios(
             resultado['medias_municipio'], area, resultado['co_municipio'],
@@ -761,7 +818,10 @@ def bloco_regional(resultado: dict):
         if grafico is None:
             st.info('Nenhum município da sua UF tem candidatos suficientes nessa área.')
         else:
-            st.altair_chart(grafico, width='stretch')
+            evento_mun = st.altair_chart(
+                grafico, width='stretch', on_select='rerun', key='grafico_municipio',
+            )
+            _mostrar_universidades_municipio(evento_mun)
 
         linha_usuario = resultado['medias_municipio'].filter(
             (pl.col('AREA') == area) & (pl.col('CO_MUNICIPIO_REF') == resultado['co_municipio']),
